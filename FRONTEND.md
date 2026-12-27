@@ -14,7 +14,7 @@ The [deferred script](./index.html#L7-L8) reads the controls after HTML parsing.
 
 ## Run and explore
 
-From the repository root with the [Python environment configured](./PROJECT_GUIDE.md#s15), run the following in PowerShell.
+From the repository root with the [backend dependencies installed](./BACKEND.md), run the following in PowerShell.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m uvicorn main:app --reload
@@ -65,7 +65,7 @@ flowchart LR
 - **Requests** carry a local revision token. A later capture, navigation or edit invalidates the earlier result. The server can still finish its request. Leaving Scan stops the active stream. Camera access needs permission on localhost or HTTPS.
 - **Solving** requires nine of each color and six distinct centers. The browser skips the network for a solved input. For a scramble, the solver returns moves. Only a replay ending in a solved encoding opens the player. A legal state can still represent a misread photograph.
 
-See the [API contracts](./PROJECT_GUIDE.md#s10), [function catalog](./PROJECT_GUIDE.md#s7) and [orientation example](./PROJECT_GUIDE.md#mapping).
+See the [backend request paths](./BACKEND.md#request-paths) and [browser implementation](./static/app.js).
 
 ## How a turn works
 

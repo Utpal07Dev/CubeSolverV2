@@ -1,6 +1,6 @@
 # CubeSolverV2 upgrade path
 
-**Proposed roadmap** · [Current implementation](./PROJECT_GUIDE.md) · [Deployment options](./PROJECT_GUIDE.md#s18)
+**Proposed roadmap** · [Current implementation](./README.md) · [Deployment options](./BACKEND.md#deployment)
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
     H -->|Solved| I[Guided playback]
 ```
 
-Keep FastAPI, OpenCV, NumPy, Kociemba and the same-origin browser app for the first releases. The goal is a correct solve with few corrections. Measure how often a whole cube is right on the first try, since even one mistaken sticker can spoil a solve. The stages below describe future work. See [current frontend](./PROJECT_GUIDE.md#s9), [vision](./PROJECT_GUIDE.md#s11) and [solver](./PROJECT_GUIDE.md#s12) for today's behavior.
+Keep FastAPI, OpenCV, NumPy, Kociemba and the same-origin browser app for the first releases. The goal is a correct solve with few corrections. Measure how often a whole cube is right on the first try, since even one mistaken sticker can spoil a solve. The stages below describe future work. See [current frontend](./FRONTEND.md), [vision](./BACKEND.md#request-paths) and [solver](./backend/cube/solver.py) for today's behavior.
 
 ## Frontend design and interaction
 
@@ -83,7 +83,7 @@ Use a bold system typeface for the next instruction, a monospaced face for moves
 
 **Remaining work** — Pin a tested dependency set, limit upload bytes and decoded dimensions, make annotated previews optional and run CPU-heavy work outside the async event loop with bounded concurrency. Keep health checks responsive during concurrent scans.
 
-Use one validator for both [solve routes](./PROJECT_GUIDE.md#s10). Check length, alphabet, nine of each letter and canonical centers. Decode the 12 edges and 8 corners, check each appears once, then check edge flips, corner twists and matching permutation parity. Return stable error codes with implicated positions where known. A parity failure alone cannot identify the wrong sticker. Distinguish invalid input from an unavailable solver and return zero turns for an already solved cube.
+Use one validator for both [solve routes](./backend/api/routes.py). Check length, alphabet, nine of each letter and canonical centers. Decode the 12 edges and 8 corners, check each appears once, then check edge flips, corner twists and matching permutation parity. Return stable error codes with implicated positions where known. A parity failure alone cannot identify the wrong sticker. Distinguish invalid input from an unavailable solver and return zero turns for an already solved cube.
 
 **Release check** — Test both routes with the same solved and scrambled states, a single flipped edge, a twisted corner and two swapped edges. Test corrupt and oversized images, missing solver and unexpected server errors. Preserve existing clients or version incompatible responses.
 
@@ -99,7 +99,7 @@ Build a mobile flow with six progress tiles, a framing overlay, a top-edge orien
 
 ## 4. Recognize colors across all six faces
 
-Keep the [current HSV classifier](./PROJECT_GUIDE.md#s11) as a baseline. Add a scan response containing nine ordered sample summaries, grid quality and warnings alongside existing fields. Keep the summaries in browser memory. Send all 54 together for a stateless classification pass once the six centers are available.
+Keep the [current HSV classifier](./backend/vision/colors.py) as a baseline. Add a scan response containing nine ordered sample summaries, grid quality and warnings alongside existing fields. Keep the summaries in browser memory. Send all 54 together for a stateless classification pass once the six centers are available.
 
 - Compare robust median Lab colors from inset patches with the existing rim samples. Exclude reflections and dark borders, and flag patches with too few usable pixels. Check center separation before using centers as session-specific color references.
 - Rank each sample by distance to the six centers. Flag small gaps between the two best matches and large distances from every center. Tune thresholds on development sessions. A distance gap is a ranking signal, not a probability.

@@ -7,7 +7,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn main:app --reload
 ```
 
-Open [the app](http://127.0.0.1:8000/) or [interactive API docs](http://127.0.0.1:8000/docs). See [local setup](./PROJECT_GUIDE.md#s15) for Windows solver build notes.
+Open [the app](http://127.0.0.1:8000/) or [interactive API docs](http://127.0.0.1:8000/docs).
 
 ## Where to change behavior
 
@@ -39,7 +39,7 @@ flowchart LR
     Solver --> Moves[Solution and moves]
 ```
 
-The [browser](./FRONTEND.md) reviews one face at a time and encodes its own 54 letters. The six-file route is for clients that want the server to do both jobs. Both solve routes use the same solver adapter. See [request and response examples](./PROJECT_GUIDE.md#s10).
+The [browser](./FRONTEND.md) reviews one face at a time and encodes its own 54 letters. The six-file route is for clients that want the server to do both jobs. Both solve routes use the same solver adapter. See the [API handlers](./backend/api/routes.py) and [example requests in the test suite](./tests/test_backend.py).
 
 | Condition | HTTP behavior |
 | --- | --- |

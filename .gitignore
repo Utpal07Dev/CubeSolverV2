@@ -1,21 +1,47 @@
-.venv/
-venv/
+# Python bytecode and virtual environments
 __pycache__/
 *.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+
+# Local secrets and environment settings
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 *.pfx
-*.log
+
+# Editor and operating system files
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Tests, coverage and build artifacts
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
+coverage/
 build/
 dist/
 *.egg-info/
-Thumbs.db
-.DS_Store
+
+# Local logs, scratch files and camera data
+*.log
+*.tmp
+/logs/
+/tmp/
+/temp/
+/uploads/
+/captures/
+/debug_images/
