@@ -4,7 +4,7 @@
 
 Scan a 3×3 cube with your camera, upload photos or enter stickers manually. Review the colors, then follow a verified solution on a draggable 3D cube or unfolded net.
 
-[Frontend guide](./FRONTEND.md) · [Project guide](./PROJECT_GUIDE.md) · [Upgrade roadmap](./UPGRADE_PATH.md)
+[Frontend guide](./FRONTEND.md) · [Backend guide](./BACKEND.md) · [Project guide](./PROJECT_GUIDE.md) · [Upgrade roadmap](./UPGRADE_PATH.md)
 
 ## Technical Architecture & Vision Pipeline
 

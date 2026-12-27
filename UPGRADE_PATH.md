@@ -79,7 +79,9 @@ Use a bold system typeface for the next instruction, a monospaced face for moves
 
 ## 2. Give both solve routes one backend contract
 
-Extract HTTP handlers, image processing, cube validation and the solver adapter from [main.py](main.py) in small steps. Freeze existing responses in tests first. Pin a tested dependency set, limit upload bytes and decoded dimensions, make annotated previews optional and run CPU-heavy work outside the async event loop with bounded concurrency. Keep health checks responsive during concurrent scans.
+**Implemented** — [main.py](./main.py) now assembles the app. [Backend modules](./BACKEND.md) separate HTTP handling, vision, batch validation and solving. [Regression tests](./tests/test_backend.py) cover both solve routes and both detector paths.
+
+**Remaining work** — Pin a tested dependency set, limit upload bytes and decoded dimensions, make annotated previews optional and run CPU-heavy work outside the async event loop with bounded concurrency. Keep health checks responsive during concurrent scans.
 
 Use one validator for both [solve routes](./PROJECT_GUIDE.md#s10). Check length, alphabet, nine of each letter and canonical centers. Decode the 12 edges and 8 corners, check each appears once, then check edge flips, corner twists and matching permutation parity. Return stable error codes with implicated positions where known. A parity failure alone cannot identify the wrong sticker. Distinguish invalid input from an unavailable solver and return zero turns for an already solved cube.
 

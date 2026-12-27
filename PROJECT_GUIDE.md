@@ -39,13 +39,13 @@ You need basic arrays, dictionaries, loops and coordinates. Think of a browser e
 19. [Interview preparation](#s19)
 20. [Learning roadmap and glossary](#s20)
 
-**Files** · [main.py](./main.py) · [index.html](./index.html) · [styles.css](./static/styles.css) · [app.js](./static/app.js) · [requirements.txt](./requirements.txt) · [README.md](./README.md) · [AGENTS.md](./AGENTS.md) · [.gitignore](./.gitignore) · [PROJECT_GUIDE.md](./PROJECT_GUIDE.md) · [FRONTEND.md](./FRONTEND.md) · [UPGRADE_PATH.md](./UPGRADE_PATH.md)
+**Files** · [BACKEND.md](./BACKEND.md) · [main.py](./main.py) · [index.html](./index.html) · [styles.css](./static/styles.css) · [app.js](./static/app.js) · [requirements.txt](./requirements.txt) · [README.md](./README.md) · [AGENTS.md](./AGENTS.md) · [.gitignore](./.gitignore) · [PROJECT_GUIDE.md](./PROJECT_GUIDE.md) · [FRONTEND.md](./FRONTEND.md) · [UPGRADE_PATH.md](./UPGRADE_PATH.md)
 
 **Routes** · [Home](#home) · [Health](#health) · [Scan](#scan) · [Six photos](#photos) · [Facelet JSON](#letters) · [Generated docs](#generated)
 
 **Algorithms** · [Detection](#detect) · [Grid recovery](#grid) · [Ring vote](#ring) · [Center mapping](#mapping) · [Two-phase search](#search)
 
-**Python** · [classify_pixel](#fn-classify_pixel) · [rim_color](#fn-rim_color) · [voteKey](#fn-votekey) · [_candidate_boxes](#fn-_candidate_boxes) · [_dedupe](#fn-_dedupe) · [areaKey](#fn-areakey) · [_pick_nine](#fn-_pick_nine) · [distanceKey](#fn-distancekey) · [_grid_fallback](#fn-_grid_fallback) · [sort_3x3](#fn-sort_3x3) · [rowKey](#fn-rowkey) · [columnKey](#fn-columnkey) · [normalize_to_pitch](#fn-normalize_to_pitch) · [annotate_detection](#fn-annotate_detection) · [read_face](#fn-read_face) · [build_facelets](#fn-build_facelets) · [health](#fn-health) · [scan_face](#fn-scan_face) · [solve](#fn-solve) · [solve_facelets](#fn-solve_facelets) · [index](#fn-index)
+**Python** · [read_upload](#fn-read_upload) · [solve_cube](#fn-solve_cube) · [classify_pixel](#fn-classify_pixel) · [rim_color](#fn-rim_color) · [voteKey](#fn-votekey) · [_candidate_boxes](#fn-_candidate_boxes) · [_dedupe](#fn-_dedupe) · [areaKey](#fn-areakey) · [_pick_nine](#fn-_pick_nine) · [distanceKey](#fn-distancekey) · [_grid_fallback](#fn-_grid_fallback) · [sort_3x3](#fn-sort_3x3) · [rowKey](#fn-rowkey) · [columnKey](#fn-columnkey) · [normalize_to_pitch](#fn-normalize_to_pitch) · [annotate_detection](#fn-annotate_detection) · [read_face](#fn-read_face) · [build_facelets](#fn-build_facelets) · [health](#fn-health) · [scan_face](#fn-scan_face) · [solve](#fn-solve) · [solve_facelets](#fn-solve_facelets) · [index](#fn-index)
 
 **JavaScript** · [turn](#fn-turn) · [nonzero](#fn-nonzero) · [button](#fn-button) · [orient](#fn-orient) · [draw](#fn-draw) · [render](#fn-render) · [pause](#fn-pause) · [stopCamera](#fn-stopcamera) · [navigate](#fn-navigate) · [commit](#fn-commit) · [sendFaceScan](#fn-sendfacescan) · [snapshot](#fn-snapshot) · [buildFaceletString](#fn-buildfaceletstring) · [requestSolve](#fn-requestsolve) · [animateTurn](#fn-animateturn) · [advance](#fn-advance) · [handle](#fn-handle) · [orbit](#fn-orbit) · [showHealth](#fn-showhealth)
 
@@ -69,8 +69,10 @@ flowchart LR
   HTML -. requests .-> Assets
   Assets --> CSS[styles.css]
   Assets --> JS[app.js]
-  FastAPI --> CV[OpenCV and NumPy]
-  FastAPI --> K[Kociemba]
+  FastAPI --> Routes[API router]
+  Routes --> Vision[Vision pipeline] --> CV[OpenCV and NumPy]
+  Routes --> Validation[Facelet validation]
+  Routes --> Solver[Solver adapter] --> K[Kociemba]
 ```
 
 One deployable application serves its own page and API. This keeps relative URLs simple. UI code and Python exchange JSON and multipart forms with no shared types, so a renamed field can break them independently. The page owns editable state. Requests carry everything the server needs. There is no project database, user account or saved session.
@@ -113,17 +115,17 @@ flowchart TD
   handle --> commit
   handle --> snapshot --> sendFaceScan
   handle --> sendFaceScan
-  sendFaceScan -. HTTP .-> scan_face --> read_face
+  sendFaceScan -. HTTP .-> scan_face --> read_upload --> read_face
   sendFaceScan --> render
   handle --> requestSolve --> buildFaceletString
-  requestSolve -. HTTP .-> solve_facelets --> K[Kociemba]
+  requestSolve -. HTTP .-> solve_facelets --> solve_cube --> K[Kociemba]
   requestSolve --> turn
   requestSolve --> navigate
   handle --> advance --> animateTurn
   advance --> render --> draw
-  solve --> read_face
+  solve --> read_upload
   solve --> build_facelets
-  solve --> K
+  solve --> solve_cube
 ```
 
 The graph follows major calls. The [catalog](#s7) includes event handlers, sort keys and deferred events. The vision stages form a pipeline. Each consumes the last stage's representation, which makes individual tests easy but lets an early bad crop propagate as a plausible color.
@@ -148,7 +150,7 @@ Technology | Category | Local version | Purpose and APIs | Used in | Why needed 
 [HTML and CSS](https://developer.mozilla.org/en-US/docs/Web) | browser | browser supplied | controls, grid, styles | index.html and static/styles.css | visible interface | framework adds build complexity
 [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript) | browser | browser supplied | CSS 3D transforms, Web Animations, DOM, Set, Promise, fetch, FormData, MediaDevices, canvas | static/app.js | edits, capture and requests | server forms require page round trips
 
-OpenCV link covers common 4.x concepts, not a claim about matching the installed build. No browser library or dedicated dev requirements are declared. The browser supplies the camera APIs. Uvicorn is the only explicit server dependency. No cloud SDK is required.
+OpenCV link covers common 4.x concepts, not a claim about matching the installed build. The frontend uses native browser APIs. [Development requirements](./requirements-dev.txt) add httpx2 2.18.2 for Starlette 1.11.2 TestClient. Its installed dependencies include httpcore2 2.18.2 and truststore 0.10.5. The browser supplies the camera APIs. Uvicorn is the only explicit server dependency. No cloud SDK is required.
 
 <details><summary>Indirect packages and tooling observed in .venv</summary>
 
@@ -167,6 +169,25 @@ OpenCV link covers common 4.x concepts, not a claim about matching the installed
 ```text
 CubeSolverV2/
 ├── main.py
+├── backend/
+│   ├── __init__.py
+│   ├── config.py
+│   ├── api/
+│   │   ├── __init__.py
+│   │   └── routes.py
+│   ├── cube/
+│   │   ├── __init__.py
+│   │   ├── solver.py
+│   │   └── validation.py
+│   └── vision/
+│       ├── __init__.py
+│       ├── colors.py
+│       ├── detection.py
+│       └── pipeline.py
+├── tests/
+│   └── test_backend.py
+├── requirements-dev.txt
+├── BACKEND.md
 ├── index.html
 ├── static/
 │   ├── app.js
@@ -185,7 +206,17 @@ CubeSolverV2/
 
 File | Consumes → produces | Consumer and timing
 ---|---|---
-[main.py](./main.py) | imports, images, JSON → app, HTML and responses | Uvicorn imports first
+[main.py](./main.py) | app assembly → HTML, static mount and API registration | Uvicorn startup
+[config.py](./backend/config.py) | constants → face order, resize limit and preview colors | vision and validation
+[routes.py](./backend/api/routes.py) | uploads and JSON → HTTP responses | API router
+[pipeline.py](./backend/vision/pipeline.py) | image bytes → sticker predictions and optional preview | upload helper
+[detection.py](./backend/vision/detection.py) | BGR frame → ordered boxes | pipeline
+[colors.py](./backend/vision/colors.py) | BGR patch → color vote | pipeline
+[validation.py](./backend/cube/validation.py) | six faces → solver letters | batch route
+[solver.py](./backend/cube/solver.py) | letters → moves or unavailable result | both solve routes
+[test_backend.py](./tests/test_backend.py) | synthetic inputs → regression assertions | unittest
+[requirements-dev.txt](./requirements-dev.txt) | runtime dependencies and HTTP test client | development installs
+[BACKEND.md](./BACKEND.md) | module boundaries → contributor notes | backend work
 [index.html](./index.html) | page structure → controls and asset references | browser parses on navigation
 [styles.css](./static/styles.css) | theme and layout → responsive interface | browser stylesheet
 [app.js](./static/app.js) | events and API results → cube state, rendering and requests | runs after HTML parsing
@@ -197,7 +228,7 @@ File | Consumes → produces | Consumer and timing
 [FRONTEND.md](./FRONTEND.md) | UI design and checks → contributor workflow | frontend work
 [UPGRADE_PATH.md](./UPGRADE_PATH.md) | proposed upgrades → release checks | contributors
 
-No test directory, Dockerfile, CI workflow, deployment manifest or separate configuration module is present. One Python 3.10 cache file is already tracked. Ignore rules do not remove it.
+The repository includes a test suite and a configuration module. No Dockerfile, CI workflow or deployment manifest is present. One Python 3.10 cache file is already tracked. Ignore rules do not remove it.
 
 [Back to Contents](#s2)
 
@@ -205,11 +236,11 @@ No test directory, Dockerfile, CI workflow, deployment manifest or separate conf
 
 ## 6. File walkthrough
 
-### [main.py](./main.py#L1-L43)
+### [main.py](./main.py#L1-L21)
 
-Import executes the app constructor and middleware setup. Decorators register handlers as Python reaches each definition. No server starts from running this file alone. Postponed annotations defer type evaluation. typing supplies Dict, List and Tuple hints. Optional is imported but unused. os locates the HTML and static directory beside the module, base64 converts JPEG bytes to text. Third-party imports are in [the stack](#s4). Only the solver import has a broad fallback. Check health before assuming it works.
+Uvicorn imports main:app. The module configures static assets and CORS, includes the [API router](./backend/api/routes.py) and serves the homepage. The package markers are empty. See [BACKEND.md](./BACKEND.md) for module boundaries and the test workflow. Deploy the backend directory alongside main.py, index.html and static/. The solver adapter catches import failure so scanning can still work.
 
-FACE_ORDER defines the wire protocol, WORK_WIDTH caps resized width at 640 and COLOR_BGR chooses overlay ink. Changing overlay colors cannot calibrate detection. Review [all Python functions](#fn-classify_pixel) before altering box coordinates.
+In [config.py](./backend/config.py), FACE_ORDER defines the wire protocol, WORK_WIDTH caps resized width at 640 and COLOR_BGR chooses overlay ink. Changing overlay colors cannot calibrate detection. Review [all Python functions](#fn-classify_pixel) before altering box coordinates.
 
 ### [index.html](./index.html)
 
@@ -233,7 +264,7 @@ The README introduces the scan pipeline and verified move player, links the cont
 
 ### [AGENTS.md](./AGENTS.md) and [.gitignore](./.gitignore)
 
-The first keeps this guide synchronized with future diffs. The second excludes environments, caches, local settings including .env variants except .env.example, key files, logs and build products. Neither changes runtime behavior. Ignore patterns cannot protect material already tracked. This guide itself is static Markdown. Application functions live in main.py and static/app.js.
+The first keeps this guide synchronized with future diffs. The second excludes environments, caches, local settings including .env variants except .env.example, key files, logs and build products. Neither changes runtime behavior. Ignore patterns cannot protect material already tracked. This guide itself is static Markdown. Application functions live in main.py, backend/ and static/app.js.
 
 [Back to Contents](#s2)
 
@@ -241,38 +272,49 @@ The first keeps this guide synchronized with future diffs. The second excludes e
 
 ## 7. Function index and reference
 
-The two tables below are the master index. Python lambda labels are editorial. There are no application-defined classes or methods. A caller can register a later callback, initiate an HTTP request or supply a promise continuation. A rejection skips success handlers. Each entry's purpose describes the capability lost if removed. An unchanged direct caller would fail on a missing binding. Removing a registration instead leaves the corresponding interaction inactive.
+The two tables below cover application functions and regression tests. Python lambda labels are editorial. The test module groups regression methods in a unittest.TestCase subclass. A caller can register a later callback, initiate an HTTP request or supply a promise continuation. A rejection skips success handlers. Each entry's purpose describes the capability lost if removed. An unchanged direct caller would fail on a missing binding. Removing a registration instead leaves the corresponding interaction inactive.
 
 Read each key line with the execution notes above it. Dependencies include the named bindings, APIs and linked calls. Errors without a local catch propagate to the enclosing handler, browser or framework. Examples are illustrative unless marked tested. Signatures show the declaration or the argument prefix through the arrow.
 
 Costs use big-O for application work. P counts pixels, A counts sampled crop area including mask construction, B counts boxes, I and J count input and encoded output bytes, N counts stickers or input characters and M counts moves. A fixed face has nine entries. A single pass is linear, comparison sorting costs at most B log B, and comparing each surviving pair can take B(B−1)/2 checks. Fixed-size operations are marked 1. Space includes outputs. Browser layout, network time, opaque library internals and search costs are excluded unless named.
 
 
-### main.py
+### Python backend and tests
 
 Function | File | Source lines | Purpose | Called by | Details
 ---|---|---|---|---|---
-[classify_pixel](#fn-classify_pixel) | [main.py](./main.py) | [49-70](./main.py#L49-L70) | Name one pixel | [rim_color](#fn-rim_color) | [classify_pixel](#fn-classify_pixel)
-[rim_color](#fn-rim_color) | [main.py](./main.py) | [73-108](./main.py#L73-L108) | Identify one sticker | [read_face](#fn-read_face) | [rim_color](#fn-rim_color)
-[voteKey](#fn-votekey) | [main.py](./main.py) | [108](./main.py#L108-L108) | Rank vote totals | [rim_color](#fn-rim_color) | [voteKey](#fn-votekey)
-[_candidate_boxes](#fn-_candidate_boxes) | [main.py](./main.py) | [114-147](./main.py#L114-L147) | Locate sticker candidates | [read_face](#fn-read_face) | [_candidate_boxes](#fn-_candidate_boxes)
-[_dedupe](#fn-_dedupe) | [main.py](./main.py) | [150-165](./main.py#L150-L165) | Suppress overlapping detections | [read_face](#fn-read_face) | [_dedupe](#fn-_dedupe)
-[areaKey](#fn-areakey) | [main.py](./main.py) | [151](./main.py#L151-L151) | Prioritize larger rectangles | [_dedupe](#fn-_dedupe) | [areaKey](#fn-areakey)
-[_pick_nine](#fn-_pick_nine) | [main.py](./main.py) | [168-174](./main.py#L168-L174) | Trim outliers | [read_face](#fn-read_face) | [_pick_nine](#fn-_pick_nine)
-[distanceKey](#fn-distancekey) | [main.py](./main.py) | [173](./main.py#L173-L173) | Score size consistency | [_pick_nine](#fn-_pick_nine) | [distanceKey](#fn-distancekey)
-[_grid_fallback](#fn-_grid_fallback) | [main.py](./main.py) | [177-199](./main.py#L177-L199) | Supply nine approximate regions | [read_face](#fn-read_face) | [_grid_fallback](#fn-_grid_fallback)
-[sort_3x3](#fn-sort_3x3) | [main.py](./main.py) | [202-208](./main.py#L202-L208) | Recover reading order | [read_face](#fn-read_face) | [sort_3x3](#fn-sort_3x3)
-[rowKey](#fn-rowkey) | [main.py](./main.py) | [203](./main.py#L203-L203) | Measure vertical center | [sort_3x3](#fn-sort_3x3) | [rowKey](#fn-rowkey)
-[columnKey](#fn-columnkey) | [main.py](./main.py) | [207](./main.py#L207-L207) | Measure horizontal center | [sort_3x3](#fn-sort_3x3) | [columnKey](#fn-columnkey)
-[normalize_to_pitch](#fn-normalize_to_pitch) | [main.py](./main.py) | [211-229](./main.py#L211-L229) | Reach sticker rims | [read_face](#fn-read_face) | [normalize_to_pitch](#fn-normalize_to_pitch)
-[annotate_detection](#fn-annotate_detection) | [main.py](./main.py) | [232-260](./main.py#L232-L260) | Make a preview | [read_face](#fn-read_face) | [annotate_detection](#fn-annotate_detection)
-[read_face](#fn-read_face) | [main.py](./main.py) | [263-286](./main.py#L263-L286) | Orchestrate one scan | [scan_face](#fn-scan_face), [solve](#fn-solve) | [read_face](#fn-read_face)
-[build_facelets](#fn-build_facelets) | [main.py](./main.py) | [292-313](./main.py#L292-L313) | Validate six image results | [solve](#fn-solve) | [build_facelets](#fn-build_facelets)
-[health](#fn-health) | [main.py](./main.py) | [317-318](./main.py#L317-L318) | Report solver import | HTTP router | [health](#fn-health)
-[scan_face](#fn-scan_face) | [main.py](./main.py) | [322-325](./main.py#L322-L325) | Handle one image | [sendFaceScan](#fn-sendfacescan) | [scan_face](#fn-scan_face)
-[solve](#fn-solve) | [main.py](./main.py) | [329-378](./main.py#L329-L378) | Solve six photos | HTTP router | [solve](#fn-solve)
-[solve_facelets](#fn-solve_facelets) | [main.py](./main.py) | [382-398](./main.py#L382-L398) | Solve the browser string | [requestSolve](#fn-requestsolve) | [solve_facelets](#fn-solve_facelets)
-[index](#fn-index) | [main.py](./main.py) | [402-407](./main.py#L402-L407) | Serve the interface | HTTP router | [index](#fn-index)
+[classify_pixel](#fn-classify_pixel) | [colors.py](./backend/vision/colors.py) | [11-32](./backend/vision/colors.py#L11-L32) | Name one pixel | [rim_color](#fn-rim_color) | [classify_pixel](#fn-classify_pixel)
+[rim_color](#fn-rim_color) | [colors.py](./backend/vision/colors.py) | [35-70](./backend/vision/colors.py#L35-L70) | Identify one sticker | [read_face](#fn-read_face) | [rim_color](#fn-rim_color)
+[voteKey](#fn-votekey) | [colors.py](./backend/vision/colors.py) | [70](./backend/vision/colors.py#L70-L70) | Rank vote totals | [rim_color](#fn-rim_color) | [voteKey](#fn-votekey)
+[_candidate_boxes](#fn-_candidate_boxes) | [detection.py](./backend/vision/detection.py) | [11-44](./backend/vision/detection.py#L11-L44) | Locate sticker candidates | [read_face](#fn-read_face) | [_candidate_boxes](#fn-_candidate_boxes)
+[_dedupe](#fn-_dedupe) | [detection.py](./backend/vision/detection.py) | [47-62](./backend/vision/detection.py#L47-L62) | Suppress overlapping detections | [read_face](#fn-read_face) | [_dedupe](#fn-_dedupe)
+[areaKey](#fn-areakey) | [detection.py](./backend/vision/detection.py) | [48](./backend/vision/detection.py#L48-L48) | Prioritize larger rectangles | [_dedupe](#fn-_dedupe) | [areaKey](#fn-areakey)
+[_pick_nine](#fn-_pick_nine) | [detection.py](./backend/vision/detection.py) | [65-71](./backend/vision/detection.py#L65-L71) | Trim outliers | [read_face](#fn-read_face) | [_pick_nine](#fn-_pick_nine)
+[distanceKey](#fn-distancekey) | [detection.py](./backend/vision/detection.py) | [70](./backend/vision/detection.py#L70-L70) | Score size consistency | [_pick_nine](#fn-_pick_nine) | [distanceKey](#fn-distancekey)
+[_grid_fallback](#fn-_grid_fallback) | [detection.py](./backend/vision/detection.py) | [74-96](./backend/vision/detection.py#L74-L96) | Supply nine approximate regions | [read_face](#fn-read_face) | [_grid_fallback](#fn-_grid_fallback)
+[sort_3x3](#fn-sort_3x3) | [detection.py](./backend/vision/detection.py) | [99-105](./backend/vision/detection.py#L99-L105) | Recover reading order | [read_face](#fn-read_face) | [sort_3x3](#fn-sort_3x3)
+[rowKey](#fn-rowkey) | [detection.py](./backend/vision/detection.py) | [100](./backend/vision/detection.py#L100-L100) | Measure vertical center | [sort_3x3](#fn-sort_3x3) | [rowKey](#fn-rowkey)
+[columnKey](#fn-columnkey) | [detection.py](./backend/vision/detection.py) | [104](./backend/vision/detection.py#L104-L104) | Measure horizontal center | [sort_3x3](#fn-sort_3x3) | [columnKey](#fn-columnkey)
+[normalize_to_pitch](#fn-normalize_to_pitch) | [detection.py](./backend/vision/detection.py) | [108-126](./backend/vision/detection.py#L108-L126) | Reach sticker rims | [read_face](#fn-read_face) | [normalize_to_pitch](#fn-normalize_to_pitch)
+[annotate_detection](#fn-annotate_detection) | [pipeline.py](./backend/vision/pipeline.py) | [23-51](./backend/vision/pipeline.py#L23-L51) | Make a preview | [read_face](#fn-read_face) | [annotate_detection](#fn-annotate_detection)
+[read_face](#fn-read_face) | [pipeline.py](./backend/vision/pipeline.py) | [54-77](./backend/vision/pipeline.py#L54-L77) | Orchestrate one scan | [read_upload](#fn-read_upload) | [read_face](#fn-read_face)
+[build_facelets](#fn-build_facelets) | [validation.py](./backend/cube/validation.py) | [10-25](./backend/cube/validation.py#L10-L25) | Validate six image results | [solve](#fn-solve) | [build_facelets](#fn-build_facelets)
+[health](#fn-health) | [routes.py](./backend/api/routes.py) | [26-27](./backend/api/routes.py#L26-L27) | Report solver import | HTTP router | [health](#fn-health)
+[scan_face](#fn-scan_face) | [routes.py](./backend/api/routes.py) | [31-33](./backend/api/routes.py#L31-L33) | Handle one image | [sendFaceScan](#fn-sendfacescan) | [scan_face](#fn-scan_face)
+[solve](#fn-solve) | [routes.py](./backend/api/routes.py) | [37-77](./backend/api/routes.py#L37-L77) | Solve six photos | HTTP router | [solve](#fn-solve)
+[solve_facelets](#fn-solve_facelets) | [routes.py](./backend/api/routes.py) | [81-91](./backend/api/routes.py#L81-L91) | Solve the browser string | [requestSolve](#fn-requestsolve) | [solve_facelets](#fn-solve_facelets)
+[index](#fn-index) | [main.py](./main.py) | [26-31](./main.py#L26-L31) | Serve the interface | HTTP router | [index](#fn-index)
+[read_upload](#fn-read_upload) | [routes.py](./backend/api/routes.py) | [17-22](./backend/api/routes.py#L17-L22) | Read the upload and run the shared vision pipeline | [scan_face](#fn-scan_face), [solve](#fn-solve) | [read_upload](#fn-read_upload)
+[solve_cube](#fn-solve_cube) | [solver.py](./backend/cube/solver.py) | [13-27](./backend/cube/solver.py#L13-L27) | Check the optional solver, invoke Kociemba and split its move text once | [solve](#fn-solve), [solve_facelets](#fn-solve_facelets) | [solve_cube](#fn-solve_cube)
+[solid_face](#fn-solid_face) | [test_backend.py](./tests/test_backend.py) | [22-25](./tests/test_backend.py#L22-L25) | Fill a 90 × 90 array and encode a PNG for a multipart field | [test_scan](#fn-test_scan), [test_bad_inputs](#fn-test_bad_inputs), [test_batch](#fn-test_batch), [test_missing_solver](#fn-test_missing_solver) | [solid_face](#fn-solid_face)
+[setUp](#fn-setup) | [test_backend.py](./tests/test_backend.py) | [29-31](./tests/test_backend.py#L29-L31) | Create a TestClient for the real app and register cleanup | [unittest runner](#s17) | [setUp](#fn-setup)
+[test_home_and_health](#fn-test_home_and_health) | [test_backend.py](./tests/test_backend.py) | [33-37](./tests/test_backend.py#L33-L37) | Load the page and static assets, check that main.py stays private and verify health | [unittest runner](#s17) | [test_home_and_health](#fn-test_home_and_health)
+[test_scan](#fn-test_scan) | [test_backend.py](./tests/test_backend.py) | [39-46](./tests/test_backend.py#L39-L46) | Post a red PNG and verify fallback labels, boxes and preview | [unittest runner](#s17) | [test_scan](#fn-test_scan)
+[test_bad_inputs](#fn-test_bad_inputs) | [test_backend.py](./tests/test_backend.py) | [48-56](./tests/test_backend.py#L48-L56) | Reject missing uploads, invalid image data, bad strings and duplicate centers | [unittest runner](#s17) | [test_bad_inputs](#fn-test_bad_inputs)
+[test_one_turn](#fn-test_one_turn) | [test_backend.py](./tests/test_backend.py) | [58-64](./tests/test_backend.py#L58-L64) | Submit a lowercase scramble with whitespace and compare all fields to the expected U solution | [unittest runner](#s17) | [test_one_turn](#fn-test_one_turn)
+[test_batch](#fn-test_batch) | [test_backend.py](./tests/test_backend.py) | [66-74](./tests/test_backend.py#L66-L74) | Upload six solid faces and verify their encoding, detection methods and move count | [unittest runner](#s17) | [test_batch](#fn-test_batch)
+[test_missing_solver](#fn-test_missing_solver) | [test_backend.py](./tests/test_backend.py) | [76-85](./tests/test_backend.py#L76-L85) | Temporarily disable the solver and check the health and two solve responses | [unittest runner](#s17) | [test_missing_solver](#fn-test_missing_solver)
+[test_contour_grid](#fn-test_contour_grid) | [test_backend.py](./tests/test_backend.py) | [87-98](./tests/test_backend.py#L87-L98) | Draw nine green squares, scan the PNG and assert contour detection and row-major order | [unittest runner](#s17) | [test_contour_grid](#fn-test_contour_grid)
 
 ### static/app.js
 
@@ -303,7 +345,7 @@ Function | File | Source lines | Purpose | Called by | Details
 
 ### classify_pixel()
 
-**Source** [main.py](./main.py) [49-70](./main.py#L49-L70) · [Vision](#s11)
+**Source** [colors.py](./backend/vision/colors.py) [11-32](./backend/vision/colors.py#L11-L32) · [Vision](#s11)
 
 ```python
 def classify_pixel(h: float, s: float, v: float, b: float, g: float, r: float) -> str:
@@ -338,7 +380,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### rim_color()
 
-**Source** [main.py](./main.py) [73-108](./main.py#L73-L108) · [Vision](#s11)
+**Source** [colors.py](./backend/vision/colors.py) [35-70](./backend/vision/colors.py#L35-L70) · [Vision](#s11)
 
 ```python
 def rim_color(bgr: np.ndarray, box: Tuple[int, int, int, int]) -> str:
@@ -369,7 +411,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### voteKey() · callback label
 
-**Source** [main.py](./main.py) [108](./main.py#L108-L108) · [Vision](#s11)
+**Source** [colors.py](./backend/vision/colors.py) [70](./backend/vision/colors.py#L70-L70) · [Vision](#s11)
 
 ```python
 lambda kv: kv[1]
@@ -399,7 +441,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### _candidate_boxes()
 
-**Source** [main.py](./main.py) [114-147](./main.py#L114-L147) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [11-44](./backend/vision/detection.py#L11-L44) · [Vision](#s11)
 
 ```python
 def _candidate_boxes(bgr: np.ndarray) -> List[Tuple[int, int, int, int]]:
@@ -429,7 +471,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### _dedupe()
 
-**Source** [main.py](./main.py) [150-165](./main.py#L150-L165) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [47-62](./backend/vision/detection.py#L47-L62) · [Vision](#s11)
 
 ```python
 def _dedupe(boxes: List[Tuple[int, int, int, int]]) -> List[Tuple[int, int, int, int]]:
@@ -459,7 +501,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### areaKey() · callback label
 
-**Source** [main.py](./main.py) [151](./main.py#L151-L151) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [48](./backend/vision/detection.py#L48-L48) · [Vision](#s11)
 
 ```python
 lambda b: b[2] * b[3]
@@ -489,7 +531,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### _pick_nine()
 
-**Source** [main.py](./main.py) [168-174](./main.py#L168-L174) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [65-71](./backend/vision/detection.py#L65-L71) · [Vision](#s11)
 
 ```python
 def _pick_nine(boxes: List[Tuple[int, int, int, int]]) -> List[Tuple[int, int, int, int]]:
@@ -519,7 +561,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### distanceKey() · callback label
 
-**Source** [main.py](./main.py) [173](./main.py#L173-L173) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [70](./backend/vision/detection.py#L70-L70) · [Vision](#s11)
 
 ```python
 lambda b: abs(b[2] * b[3] - median)
@@ -549,7 +591,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### _grid_fallback()
 
-**Source** [main.py](./main.py) [177-199](./main.py#L177-L199) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [74-96](./backend/vision/detection.py#L74-L96) · [Vision](#s11)
 
 ```python
 def _grid_fallback(bgr: np.ndarray, boxes: List[Tuple[int, int, int, int]]):
@@ -580,7 +622,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### sort_3x3()
 
-**Source** [main.py](./main.py) [202-208](./main.py#L202-L208) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [99-105](./backend/vision/detection.py#L99-L105) · [Vision](#s11)
 
 ```python
 def sort_3x3(boxes: List[Tuple[int, int, int, int]]):
@@ -610,7 +652,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### rowKey() · callback label
 
-**Source** [main.py](./main.py) [203](./main.py#L203-L203) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [100](./backend/vision/detection.py#L100-L100) · [Vision](#s11)
 
 ```python
 lambda b: b[1] + b[3] / 2
@@ -640,7 +682,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### columnKey() · callback label
 
-**Source** [main.py](./main.py) [207](./main.py#L207-L207) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [104](./backend/vision/detection.py#L104-L104) · [Vision](#s11)
 
 ```python
 lambda b: b[0] + b[2] / 2
@@ -670,7 +712,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### normalize_to_pitch()
 
-**Source** [main.py](./main.py) [211-229](./main.py#L211-L229) · [Vision](#s11)
+**Source** [detection.py](./backend/vision/detection.py) [108-126](./backend/vision/detection.py#L108-L126) · [Vision](#s11)
 
 ```python
 def normalize_to_pitch(bgr: np.ndarray, ordered: List[Tuple[int, int, int, int]]):
@@ -701,7 +743,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### annotate_detection()
 
-**Source** [main.py](./main.py) [232-260](./main.py#L232-L260) · [Vision](#s11)
+**Source** [pipeline.py](./backend/vision/pipeline.py) [23-51](./backend/vision/pipeline.py#L23-L51) · [Vision](#s11)
 
 ```python
 def annotate_detection(bgr: np.ndarray, boxes: List[Tuple[int, int, int, int]], colors: List[str]) -> str:
@@ -733,7 +775,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### read_face()
 
-**Source** [main.py](./main.py) [263-286](./main.py#L263-L286) · [Vision](#s11)
+**Source** [pipeline.py](./backend/vision/pipeline.py) [54-77](./backend/vision/pipeline.py#L54-L77) · [Vision](#s11)
 
 ```python
 def read_face(data: bytes, include_debug_img: bool = False) -> Dict:
@@ -752,11 +794,11 @@ Parameter | Type | Default | Meaning | Constraints
 
 **Example trace and return** 1280×960 → 640×480 → dict with colors, boxes, method and optional annotated_image.
 
-**Called by** [scan_face](#fn-scan_face), [solve](#fn-solve) · **Calls or schedules** [_candidate_boxes](#fn-_candidate_boxes), [_dedupe](#fn-_dedupe), [_pick_nine](#fn-_pick_nine), [_grid_fallback](#fn-_grid_fallback), [sort_3x3](#fn-sort_3x3), [normalize_to_pitch](#fn-normalize_to_pitch), [rim_color](#fn-rim_color), [annotate_detection](#fn-annotate_detection).
+**Called by** [read_upload](#fn-read_upload) · **Calls or schedules** [_candidate_boxes](#fn-_candidate_boxes), [_dedupe](#fn-_dedupe), [_pick_nine](#fn-_pick_nine), [_grid_fallback](#fn-_grid_fallback), [sort_3x3](#fn-sort_3x3), [normalize_to_pitch](#fn-normalize_to_pitch), [rim_color](#fn-rim_color), [annotate_detection](#fn-annotate_detection).
 
 **Time / space** P + B² + A plus codecs and contours / P + B + A + J plus library buffers. **Effects** No intentional external mutation.
 
-**Limits and errors** Decode None raises 400. Empty buffers can raise OpenCV errors.
+**Limits and errors** A failed decode raises ValueError, translated to 400 by read_upload. Empty buffers can raise OpenCV errors.
 
 [Function index](#s7)
 
@@ -764,7 +806,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### build_facelets()
 
-**Source** [main.py](./main.py) [292-313](./main.py#L292-L313) · [Server](#s10)
+**Source** [validation.py](./backend/cube/validation.py) [10-25](./backend/cube/validation.py#L10-L25) · [Server](#s10)
 
 ```python
 def build_facelets(faces: Dict[str, List[str]]) -> str:
@@ -786,7 +828,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 **Time / space** N / N. **Effects** No intentional external mutation.
 
-**Limits and errors** Duplicate centers, unmapped colors or wrong totals raise 422. Missing keys fail earlier.
+**Limits and errors** Duplicate centers, unmapped colors or wrong totals raise ValueError, translated to 422 by the batch route. Missing keys fail earlier.
 
 [Function index](#s7)
 
@@ -794,7 +836,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### health()
 
-**Source** [main.py](./main.py) [317-318](./main.py#L317-L318) · [Server](#s10)
+**Source** [routes.py](./backend/api/routes.py) [26-27](./backend/api/routes.py#L26-L27) · [Server](#s10)
 
 ```python
 def health():
@@ -802,9 +844,9 @@ def health():
 
 **Parameters** None declared.
 
-**Purpose and execution** Report solver import. Compare kociemba binding with None.
+**Purpose and execution** Report solver import. Compare the adapter’s kociemba binding with None.
 
-**Key line** `return {"status": "ok", "solver": kociemba is not None}`
+**Key line** `return {"status": "ok", "solver": solver.kociemba is not None}`
 
 **Example trace and return** Imported → dict with status ok and solver true.
 
@@ -820,7 +862,7 @@ def health():
 
 ### scan_face()
 
-**Source** [main.py](./main.py) [322-325](./main.py#L322-L325) · [Server](#s10)
+**Source** [routes.py](./backend/api/routes.py) [31-33](./backend/api/routes.py#L31-L33) · [Server](#s10)
 
 ```python
 async def scan_face(file: UploadFile = File(...)):
@@ -834,11 +876,11 @@ Parameter | Type | Default | Meaning | Constraints
 
 **Purpose and execution** Handle one image. Await UploadFile bytes then enable debug rendering.
 
-**Key line** `return read_face(content, include_debug_img=True)`
+**Key line** `return await read_upload(file, preview=True)`
 
 **Example trace and return** White grid → scan dict including nine whites.
 
-**Called by** [sendFaceScan](#fn-sendfacescan) · **Calls or schedules** [read_face](#fn-read_face).
+**Called by** [sendFaceScan](#fn-sendfacescan) · **Calls or schedules** [read_upload](#fn-read_upload).
 
 **Time / space** I plus read_face / I plus read_face. **Effects** Reads upload and returns preview.
 
@@ -850,7 +892,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### solve()
 
-**Source** [main.py](./main.py) [329-378](./main.py#L329-L378) · [Server](#s10)
+**Source** [routes.py](./backend/api/routes.py) [37-77](./backend/api/routes.py#L37-L77) · [Server](#s10)
 
 ```python
 async def solve(
@@ -874,13 +916,13 @@ Parameter | Type | Default | Meaning | Constraints
 `left` | UploadFile | File(...) | left image | required multipart
 `back` | UploadFile | File(...) | back image | required multipart
 
-**Purpose and execution** Solve six photos. Await each upload sequentially, store colors and methods, validate and invoke kociemba.solve then split.
+**Purpose and execution** Solve six photos. Await each upload sequentially, store colors and methods, validate and delegate to solve_cube for search and formatting.
 
-**Key line** `result = read_face(await upload.read())`
+**Key line** `result = await read_upload(upload)`
 
 **Example trace and return** Six valid faces → dict with maps, facelets, solution, moves and moveCount.
 
-**Called by** HTTP router · **Calls or schedules** [read_face](#fn-read_face), [build_facelets](#fn-build_facelets).
+**Called by** HTTP router · **Calls or schedules** [read_upload](#fn-read_upload), [build_facelets](#fn-build_facelets), [solve_cube](#fn-solve_cube).
 
 **Time / space** Six scans plus search and M / One scan at a time plus search and M. **Effects** Consumes uploads and calls external solver.
 
@@ -892,7 +934,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### solve_facelets()
 
-**Source** [main.py](./main.py) [382-398](./main.py#L382-L398) · [Server](#s10)
+**Source** [routes.py](./backend/api/routes.py) [81-91](./backend/api/routes.py#L81-L91) · [Server](#s10)
 
 ```python
 async def solve_facelets(payload: Dict[str, str]):
@@ -904,13 +946,13 @@ Parameter | Type | Default | Meaning | Constraints
 ---|---|---|---|---
 `payload` | dict | — | JSON body | string values
 
-**Purpose and execution** Solve the browser string. Strip whitespace, uppercase, check length and solver, call kociemba.solve then split.
+**Purpose and execution** Solve the browser string. Strip whitespace, uppercase, check length and call solve_cube for search and formatting.
 
 **Key line** `facelets = (payload.get("facelets") or "").strip().upper()`
 
 **Example trace and return** Worked scramble → dict with normalized facelets, solution U, moves [U], moveCount 1.
 
-**Called by** [requestSolve](#fn-requestsolve) · **Calls or schedules** No other project function.
+**Called by** [requestSolve](#fn-requestsolve) · **Calls or schedules** [solve_cube](#fn-solve_cube).
 
 **Time / space** N + M plus search / N + M plus search. **Effects** Calls external solver.
 
@@ -922,7 +964,7 @@ Parameter | Type | Default | Meaning | Constraints
 
 ### index()
 
-**Source** [main.py](./main.py) [402-407](./main.py#L402-L407) · [Server](#s10)
+**Source** [main.py](./main.py) [26-31](./main.py#L26-L31) · [Server](#s10)
 
 ```python
 def index():
@@ -941,6 +983,270 @@ def index():
 **Time / space** Path check plus file transfer / Framework dependent. **Effects** Reads filesystem metadata and serves file.
 
 **Limits and errors** Missing file returns message dict with HTTP 200.
+
+[Function index](#s7)
+
+<a id="fn-read_upload"></a>
+
+### read_upload()
+
+**Source** [routes.py](./backend/api/routes.py) [17-22](./backend/api/routes.py#L17-L22)
+
+```python
+async def read_upload(upload: UploadFile, preview: bool = False) -> Dict:
+```
+
+**Parameters** upload is a FastAPI UploadFile. preview requests the annotated JPEG and defaults to False.
+
+**Purpose and execution** Read the upload and run the shared vision pipeline.
+
+**Key line** `content = await upload.read()`
+
+**Example trace and return** Awaiting yields the detection dictionary.
+
+**Called by** [scan_face](#fn-scan_face), [solve](#fn-solve) · **Calls or schedules** [read_face](#fn-read_face).
+
+**Time / space** I plus read_face / I plus read_face. **Effects** Consumes the stream. Maps ValueError to HTTP 400.
+
+[Function index](#s7)
+
+<a id="fn-solve_cube"></a>
+
+### solve_cube()
+
+**Source** [solver.py](./backend/cube/solver.py) [13-27](./backend/cube/solver.py#L13-L27)
+
+```python
+def solve_cube(facelets: str) -> Optional[dict]:
+```
+
+**Parameters** facelets is the normalized URFDLB string.
+
+**Purpose and execution** Check the optional solver, invoke Kociemba and split its move text once.
+
+**Key line** `if kociemba is None:`
+
+**Example trace and return** Dictionary with facelets, solution, moves and moveCount, or None when unavailable.
+
+**Called by** [solve](#fn-solve), [solve_facelets](#fn-solve_facelets) · **Calls or schedules** No other project function.
+
+**Time / space** Search plus M / search plus M. **Effects** Calls the solver. Converts search exceptions to ValueError for the routes to return 422.
+
+[Function index](#s7)
+
+<a id="fn-solid_face"></a>
+
+### solid_face()
+
+**Source** [test_backend.py](./tests/test_backend.py) [22-25](./tests/test_backend.py#L22-L25)
+
+```python
+def solid_face(color):
+```
+
+**Parameters** color is a BGR triple.
+
+**Purpose and execution** Fill a 90 × 90 array and encode a PNG for a multipart field.
+
+**Key line** `image = np.full((90, 90, 3), color, dtype=np.uint8)`
+
+**Example trace and return** Filename, PNG bytes and MIME type.
+
+**Called by** [test_scan](#fn-test_scan), [test_bad_inputs](#fn-test_bad_inputs), [test_batch](#fn-test_batch), [test_missing_solver](#fn-test_missing_solver) · **Calls or schedules** No other project function.
+
+**Time / space** P / P plus encoded bytes. **Effects** Allocates an image and encoded buffer.
+
+[Function index](#s7)
+
+<a id="fn-setup"></a>
+
+### setUp()
+
+**Source** [test_backend.py](./tests/test_backend.py) [29-31](./tests/test_backend.py#L29-L31)
+
+```python
+def setUp(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Create a TestClient for the real app and register cleanup.
+
+**Key line** `self.client = TestClient(app)`
+
+**Example trace and return** None.
+
+**Called by** [unittest runner](#s17) · **Calls or schedules** No other project function.
+
+**Time / space** 1 / 1 excluding framework internals. **Effects** Attaches the client to the instance.
+
+[Function index](#s7)
+
+<a id="fn-test_home_and_health"></a>
+
+### test_home_and_health()
+
+**Source** [test_backend.py](./tests/test_backend.py) [33-37](./tests/test_backend.py#L33-L37)
+
+```python
+def test_home_and_health(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Load the page and static assets, check that main.py stays private and verify health.
+
+**Key line** `for url in ("/", "/static/app.js", "/static/styles.css"):`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [index](#fn-index), [health](#fn-health).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
+
+[Function index](#s7)
+
+<a id="fn-test_scan"></a>
+
+### test_scan()
+
+**Source** [test_backend.py](./tests/test_backend.py) [39-46](./tests/test_backend.py#L39-L46)
+
+```python
+def test_scan(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Post a red PNG and verify fallback labels, boxes and preview.
+
+**Key line** `response = self.client.post("/api/scan-face", files={"file": solid_face(BGR[1])})`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [solid_face](#fn-solid_face), [scan_face](#fn-scan_face).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
+
+[Function index](#s7)
+
+<a id="fn-test_bad_inputs"></a>
+
+### test_bad_inputs()
+
+**Source** [test_backend.py](./tests/test_backend.py) [48-56](./tests/test_backend.py#L48-L56)
+
+```python
+def test_bad_inputs(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Reject missing uploads, invalid image data, bad strings and duplicate centers.
+
+**Key line** `self.assertEqual(self.client.post("/api/solve").status_code, 422)`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [solid_face](#fn-solid_face), [solve](#fn-solve), [scan_face](#fn-scan_face), [solve_facelets](#fn-solve_facelets).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
+
+[Function index](#s7)
+
+<a id="fn-test_one_turn"></a>
+
+### test_one_turn()
+
+**Source** [test_backend.py](./tests/test_backend.py) [58-64](./tests/test_backend.py#L58-L64)
+
+```python
+def test_one_turn(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Submit a lowercase scramble with whitespace and compare all fields to the expected U solution.
+
+**Key line** `payload = {"facelets": " " + SCRAMBLE.lower() + " "}`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [solve_facelets](#fn-solve_facelets).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
+
+[Function index](#s7)
+
+<a id="fn-test_batch"></a>
+
+### test_batch()
+
+**Source** [test_backend.py](./tests/test_backend.py) [66-74](./tests/test_backend.py#L66-L74)
+
+```python
+def test_batch(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Upload six solid faces and verify their encoding, detection methods and move count.
+
+**Key line** `files = {key: solid_face(color) for key, color in zip(FIELDS, BGR)}`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [solid_face](#fn-solid_face), [solve](#fn-solve).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
+
+[Function index](#s7)
+
+<a id="fn-test_missing_solver"></a>
+
+### test_missing_solver()
+
+**Source** [test_backend.py](./tests/test_backend.py) [76-85](./tests/test_backend.py#L76-L85)
+
+```python
+def test_missing_solver(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Temporarily disable the solver and check the health and two solve responses.
+
+**Key line** `files = {key: solid_face(color) for key, color in zip(FIELDS, BGR)}`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [solid_face](#fn-solid_face), [health](#fn-health), [solve](#fn-solve), [solve_facelets](#fn-solve_facelets).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
+
+[Function index](#s7)
+
+<a id="fn-test_contour_grid"></a>
+
+### test_contour_grid()
+
+**Source** [test_backend.py](./tests/test_backend.py) [87-98](./tests/test_backend.py#L87-L98)
+
+```python
+def test_contour_grid(self):
+```
+
+**Parameters** self is the current test instance.
+
+**Purpose and execution** Draw nine green squares, scan the PNG and assert contour detection and row-major order.
+
+**Key line** `image = np.zeros((180, 180, 3), dtype=np.uint8)`
+
+**Example trace and return** None on success, assertion failure on regression.
+
+**Called by** [unittest runner](#s17) after [setUp](#fn-setup) · **Calls or schedules** [scan_face](#fn-scan_face).
+
+**Time / space** Fixed fixtures plus linked operations / same bound. **Effects** Makes in-process requests using the fixture client. Any patch is scoped to this test.
 
 [Function index](#s7)
 
@@ -1226,7 +1532,7 @@ function buildFaceletString(data) {
 
 **Return** URFDLB string of length 54 for valid input.
 
-**Called by** [requestSolve](#fn-requestsolve) · **Calls or schedules** No other project function.
+**Called by** [requestSolve](#fn-requestsolve) · **Calls or schedules** [solve_cube](#fn-solve_cube).
 
 **Time / space** N / N. **Effects** Pure. Throws on duplicate centers and assumes six supported colors.
 
@@ -1399,9 +1705,9 @@ Next or timer | [advance](#fn-advance) | Render next frame and animate its last 
 
 Uvicorn accepts HTTP and invokes the ASGI application, Python's asynchronous server interface. FastAPI decorators associate a method and path with a callable. GET retrieves a resource. Here POST submits a body for computation. File(...) declares a required multipart field. FastAPI supplies UploadFile instances. No custom Depends providers are defined. JSON deserialization turns text into Python data and response serialization turns dictionaries and tuples into JSON objects and arrays.
 
-The [middleware](./main.py#L24-L30) wraps routes with permissive cross-origin resource sharing (CORS) settings including credentials and wildcards. A browser origin combines protocol, host and port. Relative requests from this page normally stay on one origin. [FastAPI CORS guidance](https://fastapi.tiangolo.com/tutorial/cors/) explains credential restrictions. CORS cannot authenticate a client.
+The [middleware](./main.py#L14-L20) wraps routes with permissive cross-origin resource sharing (CORS) settings including credentials and wildcards. A browser origin combines protocol, host and port. Relative requests from this page normally stay on one origin. [FastAPI CORS guidance](https://fastapi.tiangolo.com/tutorial/cors/) explains credential restrictions. CORS cannot authenticate a client.
 
-The two GET handlers are synchronous. The POST handlers are asynchronous. Awaiting reads can yield control. Direct OpenCV and solver calls still occupy the handler's execution thread. HTTPException supplies a status and detail. Framework validation can return 422 with a list of problems before the function runs. Unhandled exceptions may produce a plain 500.
+The homepage and health GET handlers are synchronous. The POST handlers are asynchronous. Awaiting reads can yield control. Direct OpenCV and solver calls still occupy the handler's execution thread. HTTPException supplies a status and detail. Framework validation can return 422 with a list of problems before the function runs. Unhandled exceptions may produce a plain 500.
 
 Examples use a running local server. Use curl.exe on Windows or curl on Linux. Python snippets share this standard-library prelude. Only multipart examples need local image files. Substitute your own file paths.
 
@@ -1428,11 +1734,11 @@ def upload_images(path, files):
 
 ### GET /static/styles.css and /static/app.js
 
-FastAPI [mounts StaticFiles](./main.py#L21-L22) at /static. It serves files from the static directory alongside main.py, independently of the working directory. Include this folder in deployments. Its contents are public. Keep configuration and private files outside it. These requests load CSS and JavaScript without extra API parameters.
+FastAPI [mounts StaticFiles](./main.py#L11-L12) at /static. It serves files from the static directory alongside main.py, independently of the working directory. Include this folder in deployments. Its contents are public. Keep configuration and private files outside it. These requests load CSS and JavaScript without extra API parameters.
 
 <a id="home"></a>
 
-### GET / · [index](#fn-index) · [source](./main.py#L401-L407)
+### GET / · [index](#fn-index) · [source](./main.py#L25-L31)
 
 Browser navigation, no parameters. FileResponse serves HTML beginning with `<!doctype html>`. If absent, 200 with `{"message":"Place index.html next to main.py"}`. A status-only check misses that failure.
 
@@ -1445,7 +1751,7 @@ print(urlopen(base + "/").read(100))
 
 <a id="health"></a>
 
-### GET /api/health · [health](#fn-health) · [source](./main.py#L316-L318)
+### GET /api/health · [health](#fn-health) · [source](./backend/api/routes.py#L25-L27)
 
 Startup fetch, no body. Example 200 `{"status":"ok","solver":true}`. False means the module binding is absent. No solver self-test or custom error status.
 
@@ -1458,9 +1764,9 @@ print(json.load(urlopen(base + "/api/health")))
 
 <a id="scan"></a>
 
-### POST /api/scan-face · [scan_face](#fn-scan_face) · [source](./main.py#L321-L325)
+### POST /api/scan-face · [scan_face](#fn-scan_face) · [source](./backend/api/routes.py#L30-L33)
 
-[sendFaceScan](#fn-sendfacescan) supplies one multipart/form-data field named file. Calls read_face with preview enabled. Missing field gives 422. Decode returning None gives 400. No explicit content type or size guard. Example 200 below abbreviates only the JPEG payload. Boxes use resized coordinates.
+[sendFaceScan](#fn-sendfacescan) supplies one multipart/form-data field named file. Calls read_upload with preview enabled. Missing field gives 422. Decode returning None gives 400. No explicit content type or size guard. Example 200 below abbreviates only the JPEG payload. Boxes use resized coordinates.
 
 ```json
 {
@@ -1482,9 +1788,9 @@ print(upload_images("/api/scan-face", {"file": "up.jpg"})["colors"])
 
 <a id="photos"></a>
 
-### POST /api/solve · [solve](#fn-solve) · [source](./main.py#L328-L378)
+### POST /api/solve · [solve](#fn-solve) · [source](./backend/api/routes.py#L36-L77)
 
-Separate client path. No current UI caller. Six required multipart fields feed read_face, build_facelets and kociemba.solve. Missing files, center or frequency errors and solver exceptions give 422. Decode errors can give 400. With solver absent after successful validation, HTTP 200 contains faces, detection, facelets, solution null and error "kociemba not installed", omitting move fields.
+Separate client path. No current UI caller. Six required multipart fields feed read_upload, build_facelets and solve_cube. Missing files, center or frequency errors and solver exceptions give 422. Decode errors can give 400. With solver absent after successful validation, HTTP 200 contains faces, detection, facelets, solution null and error "kociemba not installed", omitting move fields.
 
 ```sh
 curl.exe -F up=@up.jpg -F right=@right.jpg -F front=@front.jpg -F down=@down.jpg -F left=@left.jpg -F back=@back.jpg http://127.0.0.1:8000/api/solve
@@ -1516,7 +1822,7 @@ Each detection value can also be "grid-fallback". The batch path omits previews.
 
 <a id="letters"></a>
 
-### POST /api/solve-facelets · [solve_facelets](#fn-solve_facelets) · [source](./main.py#L381-L398)
+### POST /api/solve-facelets · [solve_facelets](#fn-solve_facelets) · [source](./backend/api/routes.py#L80-L91)
 
 [requestSolve](#fn-requestsolve) sends application/json with a string-to-string dictionary. The handler defaults a missing facelets field to empty, trims and uppercases, requires length 54 and delegates to kociemba.solve. No call to build_facelets here. Example below uses a JSON file named state.json containing the first block, avoiding shell escaping.
 
@@ -1580,24 +1886,24 @@ flowchart TD
 
 ### From bytes to candidates
 
-1. [Decode](./main.py#L263-L271) treats compressed data as a one-dimensional uint8 view. imdecode builds an H×W×3 BGR array. Top left is (0,0), x grows right and y down. Array access reverses those axes. A red pixel is [0,0,255]. A 1280×960 frame scales by 640/1280 to shape (480,640,3), taking 921,600 bytes for that array. The original is decoded first.
-2. [Preprocess](./main.py#L114-L126) converts to one grayscale plane. Approximate luminance is 0.114B + 0.587G + 0.299R, so pure red becomes about 76. Bilateral filtering averages neighbors weighted by both spatial and intensity similarity. Diameter 9 and sigmas 75,75 reduce noise while limiting blending across strong edges.
+1. [Decode](./backend/vision/pipeline.py#L54-L62) treats compressed data as a one-dimensional uint8 view. imdecode builds an H×W×3 BGR array. Top left is (0,0), x grows right and y down. Array access reverses those axes. A red pixel is [0,0,255]. A 1280×960 frame scales by 640/1280 to shape (480,640,3), taking 921,600 bytes for that array. The original is decoded first.
+2. [Preprocess](./backend/vision/detection.py#L11-L23) converts to one grayscale plane. Approximate luminance is 0.114B + 0.587G + 0.299R, so pure red becomes about 76. Bilateral filtering averages neighbors weighted by both spatial and intensity similarity. Diameter 9 and sigmas 75,75 reduce noise while limiting blending across strong edges.
 3. Canny follows strong gradients and connected weaker edges using thresholds 30 and 90. Adaptive inverse thresholding tests each pixel against its 21×21 neighborhood mean minus 6. With mean 130 a value of 100 becomes foreground 255. Bitwise OR keeps either cue. Two 3×3 dilations spread foreground. A 5×5 closing dilates then erodes to bridge small gaps. Nearby stickers can merge.
-4. findContours retrieves outlines without tree hierarchy and compresses straight runs. [Filter](./main.py#L128-L147) accepts contour area between 0.4% and 20% of the image. A 600² frame admits 1,440–72,000 square pixels. Approximation tolerance is 6% of closed perimeter, e.g. 24 for perimeter 400. Require 4–6 vertices, width/height from 0.65 through 1.55 and area/(width × height) at least 0.55. A thin outline around clutter can still qualify.
+4. findContours retrieves outlines without tree hierarchy and compresses straight runs. [Filter](./backend/vision/detection.py#L25-L44) accepts contour area between 0.4% and 20% of the image. A 600² frame admits 1,440–72,000 square pixels. Approximation tolerance is 6% of closed perimeter, e.g. 24 for perimeter 400. Require 4–6 vertices, width/height from 0.65 through 1.55 and area/(width × height) at least 0.55. A thin outline around clutter can still qualify.
 
 <a id="grid"></a>
 
 ### Recover a grid
 
-[Deduplication](./main.py#L150-L174) favors larger boxes. Centers must be closer than half the larger dimension along **both** axes to suppress a candidate. With ten survivors, rank by absolute area deviation from the median and retain nine. This is a size heuristic without spatial consistency scoring.
+[Deduplication](./backend/vision/detection.py#L47-L71) favors larger boxes. Centers must be closer than half the larger dimension along **both** axes to suppress a candidate. With ten survivors, rank by absolute area deviation from the median and retain nine. This is a size heuristic without spatial consistency scoring.
 
-[Fallback](./main.py#L177-L199) uses the surviving extent or trims 8% of the shorter image side on each edge. Each third loses 6% on either side. On a blank 300² frame the first box is (29,29,73,73). The label grid-fallback means estimated positions, not confidence. [Ordering and pitch](./main.py#L202-L229) group y-sorted triples and sort by x. Six neighboring distances per axis give median spacing. Expand toward 96% of that spacing, retaining larger boxes subject to clipping. There is no perspective rectification or automatic face rotation.
+[Fallback](./backend/vision/detection.py#L74-L96) uses the surviving extent or trims 8% of the shorter image side on each edge. Each third loses 6% on either side. On a blank 300² frame the first box is (29,29,73,73). The label grid-fallback means estimated positions, not confidence. [Ordering and pitch](./backend/vision/detection.py#L99-L126) group y-sorted triples and sort by x. Six neighboring distances per axis give median spacing. Expand toward 96% of that spacing, retaining larger boxes subject to clipping. There is no perspective rectification or automatic face rotation.
 
 <a id="ring"></a>
 
 ### Measure the colored rim
 
-[Crop and vote](./main.py#L73-L108) uses image[y:y+h,x:x+w]. A 3×3 Gaussian blur smooths each channel. HSV separates hue, saturation and brightness. For 8-bit OpenCV HSV, hue is approximately degrees divided by two. Saturation is approximately 255(max−min)/max for nonblack pixels and V is the largest channel. Pure green becomes approximately (60,255,255). Thresholds are hand-coded, with no learned model or nearest-color distance.
+[Crop and vote](./backend/vision/colors.py#L35-L70) uses image[y:y+h,x:x+w]. A 3×3 Gaussian blur smooths each channel. HSV separates hue, saturation and brightness. For 8-bit OpenCV HSV, hue is approximately degrees divided by two. Saturation is approximately 255(max−min)/max for nonblack pixels and V is the largest channel. Pure green becomes approximately (60,255,255). Thresholds are hand-coded, with no learned model or nearest-color distance.
 
 For a patch with center (cx,cy) = ((w−1)/2,(h−1)/2), the normalized Chebyshev distance is
 
@@ -1605,7 +1911,7 @@ $$d=\max\left(\frac{|x-c_x|}{\max(c_x,10^{-6})},\frac{|y-c_y|}{\max(c_y,10^{-6})
 
 Keep 0.55 ≤ d ≤ 0.93. In a 101² patch, (90,50) gives 0.8 and counts. The center and outermost edge do not. An empty mask falls back to all pixels. Six one-dimensional float32 arrays hold selected HSV and BGR values. Floating-point subtraction avoids unsigned wraparound.
 
-[Branch order](./main.py#L49-L70) | Classification
+[Branch order](./backend/vision/colors.py#L11-L32) | Classification
 ---|---
 V < 55, or S < 55 with V < 110, or S < 45 with V ≥ 110 | white
 H ≤ 8 or H ≥ 172 | red
@@ -1615,7 +1921,7 @@ H ≤ 8 or H ≥ 172 | red
 93–140 | blue
 Remaining hues | red
 
-A pixel with V below 55 adds 0.35 to white. Other votes add 1. Highest weight wins. Shadows can bias white, glare reduces saturation and compression can move a borderline hue. A rotated or steeply tilted face can give the right colors in the wrong order. [Preview](./main.py#L232-L260) copies the frame, outlines boxes, draws labels twice for contrast and compresses at JPEG quality 85. Base64 needs 4⌈bytes/3⌉ characters plus the URL prefix.
+A pixel with V below 55 adds 0.35 to white. Other votes add 1. Highest weight wins. Shadows can bias white, glare reduces saturation and compression can move a borderline hue. A rotated or steeply tilted face can give the right colors in the wrong order. [Preview](./backend/vision/pipeline.py#L23-L51) copies the frame, outlines boxes, draws labels twice for contrast and compresses at JPEG quality 85. Base64 needs 4⌈bytes/3⌉ characters plus the URL prefix.
 
 [Back to Contents](#s2)
 
@@ -1644,7 +1950,7 @@ B | blue | red | RRR BBB BBB
 
 Read the centers as face → color. Reverse to color → face. Green belongs to F even when observed on R. Concatenate in URFDLB order without spaces. [The JSON example](#letters) returned U in the local solver. This turn sends the green top strip back to F, orange to L, blue to B and red to R.
 
-The [editor](#fn-render) gates solving on nine of each color. The [encoder](#fn-buildfaceletstring) checks distinct centers. [Batch Python](./main.py#L292-L313) checks centers, membership and totals. These conditions alone cannot detect a flipped edge. The JSON route checks length and delegates solving to the library. The browser verifies the returned sequence by simulation.
+The [editor](#fn-render) gates solving on nine of each color. The [encoder](#fn-buildfaceletstring) checks distinct centers. [Batch Python](./backend/cube/validation.py#L10-L25) checks centers, membership and totals. These conditions alone cannot detect a flipped edge. The JSON route checks length and delegates solving to the library. The browser verifies the returned sequence by simulation.
 
 <a id="search"></a>
 
@@ -1791,7 +2097,7 @@ python -m pip check
 python -B -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-On later runs activate and launch only. No project-specific environment variables are read by main.py. Server configuration comes from the launch command here. The README identifies Render as hosting. Live configuration, build command, infrastructure and deployment status were not inspected.
+On later runs activate and launch only. The backend reads no project-specific environment variables. Server configuration comes from the launch command here. The README identifies Render as hosting. Live configuration, build command, infrastructure and deployment status were not inspected.
 
 [Back to Contents](#s2)
 
@@ -1805,18 +2111,18 @@ Severity reflects potential impact, especially for a public deployment. These ar
 
 Finding | Source | Severity | Impact | Recommendation
 ---|---|---|---|---
-Whole upload and full image decode | [read_face](./main.py#L263-L271) | High | small compressed files may expand greatly before resizing | enforce request and image dimension budgets before full processing
-CPU work inside async handlers | [solve](./main.py#L347-L368) | High | long computations delay unrelated requests on a worker | benchmark, bound concurrent work and test process isolation
-Permissive CORS and no app authentication | [middleware](./main.py#L24-L30) | Medium | broad browser policy, public clients can consume resources | restrict origins as needed and set usage limits separately
+Whole upload and full image decode | [read_face](./backend/vision/pipeline.py#L54-L62) | High | small compressed files may expand greatly before resizing | enforce request and image dimension budgets before full processing
+CPU work inside async handlers | [solve](./backend/api/routes.py#L55-L62) | High | long computations delay unrelated requests on a worker | benchmark, bound concurrent work and test process isolation
+Permissive CORS and no app authentication | [middleware](./main.py#L14-L20) | Medium | broad browser policy, public clients can consume resources | restrict origins as needed and set usage limits separately
 Photos and previews cross network | [scan](#fn-sendfacescan) | High for remote use | background details can be exposed | require HTTPS, explain uploads, avoid image logging
 Unconfirmed defaults | [render](#fn-render) | Medium | untouched faces can pass color totals | check all six faces before solving
-Two encoders and inconsistent errors | [batch](./main.py#L352-L378), [JSON](./main.py#L382-L398) | Medium | unavailable solver reports 200 or 500, exception text exposed | unify result schema, return safe errors and test both routes
+Two encoders and inconsistent errors | [batch](./backend/api/routes.py#L59-L77), [JSON](./backend/api/routes.py#L81-L91) | Medium | unavailable solver reports 200 or 500, exception text exposed | unify result schema, return safe errors and test both routes
 Session memory | [commit](#fn-commit) | Low | reload clears progress | finish before reloading
-Fixed thresholds and per-pixel loop | [vote](./main.py#L89-L108) | Medium | lighting sensitivity and CPU overhead | evaluate labeled captures, then vectorize against baseline
+Fixed thresholds and per-pixel loop | [vote](./backend/vision/colors.py#L51-L70) | Medium | lighting sensitivity and CPU overhead | evaluate labeled captures, then vectorize against baseline
 Camera lifetime | [stopCamera](#fn-stopcamera) | Medium | preview keeps the stream active | stop explicitly or leave Scan
-Broad import catch | [startup](./main.py#L16-L19) | Medium | missing package and broken native library look alike | log sanitized startup reason
+Broad import catch | [startup](./backend/cube/solver.py#L7-L10) | Medium | missing package and broken native library look alike | log sanitized startup reason
 Unpinned versions | [requirements](./requirements.txt) | Medium | future environments may diverge | record tested dependency set and verify fresh installs
-Large modules | [backend](./main.py), [frontend](./static/app.js) | Low | related edits span routes, processing and DOM | extract tested pure logic before splitting services
+Large modules | [API routes](./backend/api/routes.py), [frontend](./static/app.js) | Low | related edits span routes, processing and DOM | extract tested pure logic before splitting services
 
 The pure helpers already give useful boundaries. The small codebase is readable in execution order. The main maintenance risk is duplicated assumptions across languages. Independent browser tabs have independent nets. Multiple users still share CPU, memory and the imported native library within a process. Native reentrancy was not established.
 
@@ -1826,7 +2132,7 @@ The pure helpers already give useful boundaries. The small codebase is readable 
 
 ## 17. Testing and debugging
 
-**Verified locally** — The earlier environment setup passed pip check, homepage byte comparison, health, synthetic single and six-image requests, a one-turn solve, a short-input rejection and JavaScript syntax checking. Guide preparation reproduced route registration, the one-turn handler result, a synthetic white face and the 300² fallback coordinate. These checks are not a committed test suite.
+**Verified locally** — The earlier environment setup passed pip check, homepage byte comparison, health, synthetic single and six-image requests, a one-turn solve, a short-input rejection and JavaScript syntax checking. Guide preparation reproduced route registration, the one-turn handler result, a synthetic white face and the 300² fallback coordinate. For the repeatable suite, install [requirements-dev.txt](./requirements-dev.txt) in the activated environment with `python -m pip install -r requirements-dev.txt`. Run `python -B -m unittest discover -s tests -v` at the repository root. The suite exercises the in-process app, both detection paths, both solve routes and failure cases. It requires a working solver for successful cases. See [the test notes](./BACKEND.md#tests).
 
 **Suggested tests** — Start with [API examples](#s10). Each test should have a specific expected outcome.
 
@@ -1844,15 +2150,15 @@ In VS Code select the environment interpreter, launch the uvicorn module with ma
 
 Symptom | Likely cause | File | Function | How to debug
 ---|---|---|---|---
-Module import fails | wrong interpreter or working directory | [main.py](./main.py#L9-L19) | module setup | compare selected interpreter and pip check
-Port busy | existing server | [main.py](./main.py#L21-L21) | app registration | check health or choose --port 8001
-Solver missing | caught import exception | [main.py](./main.py#L16-L19) | health | try importing kociemba in the same environment
-Missing styles or unresponsive controls | missing static assets | [static mount](./main.py#L21-L22) | StaticFiles | check the two /static requests and deploy both files
+Module import fails | wrong interpreter or working directory | [main.py](./main.py#L5-L10) | module setup | compare selected interpreter and pip check
+Port busy | existing server | [main.py](./main.py#L11-L11) | app registration | check health or choose --port 8001
+Solver missing | caught import exception | [solver.py](./backend/cube/solver.py#L7-L10) | health | try importing kociemba in the same environment
+Missing styles or unresponsive controls | missing static assets | [static mount](./main.py#L11-L12) | StaticFiles | check the two /static requests and deploy both files
 Blank net | missing node or script exception | [draw](#fn-draw) | render | inspect container and console
-Wrong crop | background or incomplete grid | [main.py](./main.py#L273-L281) | read_face | inspect boxes, method, ordered
-White dominates | glare or dark mask | [main.py](./main.py#L101-L108) | rim_color | inspect votes, vs and ss
+Wrong crop | background or incomplete grid | [pipeline.py](./backend/vision/pipeline.py#L64-L72) | read_face | inspect boxes, method, ordered
+White dominates | glare or dark mask | [colors.py](./backend/vision/colors.py#L63-L70) | rim_color | inspect votes, vs and ss
 Missing preview | superseded scan | [sendFaceScan](#fn-sendfacescan) | navigate | check revision and selected face
-422 despite correct totals | orientation or impossible state | [main.py](./main.py#L388-L391) | solve_facelets | inspect six nine-letter groups and center positions
+422 despite correct totals | orientation or impossible state | [routes.py](./backend/api/routes.py#L85-L88) | solve_facelets | inspect six nine-letter groups and center positions
 Steps seem wrong | viewpoint or cursor | [render](#fn-render) | advance | reset view and inspect frames[cursor]
 
 [Back to Contents](#s2)
@@ -1876,7 +2182,7 @@ flowchart LR
   App --> Worker[Optional bounded compute pool]
 ```
 
-1. First add fixtures, request limits, clear errors and a reproducible dependency set. Extract vision, facelet conversion and API modules. The separate JavaScript and CSS files already share one origin. A separate frontend deployment adds CORS and version coordination.
+1. Extend synthetic regression coverage with labeled photos. Add request limits, clear errors and a reproducible dependency set. The backend now separates vision, facelet conversion and HTTP handling. The separate JavaScript and CSS files already share one origin. A separate frontend deployment adds CORS and version coordination.
 2. If containerizing, use Docker to build native dependencies in a build stage and test a small runtime image. CI/CD should run unit and HTTP checks, verify the solver inside the image, then require a release decision and allow rollback.
 3. For managed hosting evaluate Azure Container Apps with HTTPS ingress and measured replica limits. A VM offers OS control but requires patching, isolation and certificate management. Nginx can terminate TLS and cap uploads on a VM. Avoid an extra proxy where managed ingress already meets requirements.
 4. Monitor latency by endpoint, decode failures, fallback rate, worker saturation and memory without recording photos. Independent requests make horizontal scaling plausible. Validate per-replica memory and native behavior before increasing concurrency.
@@ -1976,7 +2282,7 @@ Use this timed demonstration with the [trace](#s13) and [worked net](#mapping).
 
 ### Rebuild in stages
 
-1. Open [main.py at health](./main.py#L316-L318). Learn imports, decorators and JSON. Rebuild a one-route server and check its response.
+1. Open [routes.py at health](./backend/api/routes.py#L25-L27). Learn imports, decorators and JSON. Rebuild a one-route server and check its response.
 2. Pair [index](#fn-index) with [render](#fn-render). Learn DOM events and closures. Render a static net, then add painting and counts.
 3. Implement [buildFaceletString](#fn-buildfaceletstring) independently before reading [build_facelets](#fn-build_facelets). Compare both using the one-turn example. Add a JSON solve handler and a stepper.
 4. Learn arrays and color spaces. Write classify_pixel and rim_color against small constant images. Test thresholds before adding camera noise.
