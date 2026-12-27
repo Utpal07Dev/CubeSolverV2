@@ -1,6 +1,4 @@
-"""
-Carbon-Fiber Rubik's Cube Solver -- FastAPI backend.
-"""
+"""CubeSolver FastAPI backend."""
 
 from __future__ import annotations
 
@@ -13,6 +11,7 @@ import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 try:
     import kociemba
@@ -20,6 +19,7 @@ except Exception:  # pragma: no cover
     kociemba = None
 
 app = FastAPI(title="Carbon Fiber Rubik's Cube Solver", version="1.0.0")
+app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 
 app.add_middleware(
     CORSMiddleware,

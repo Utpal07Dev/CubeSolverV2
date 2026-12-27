@@ -2,41 +2,45 @@
 
 **Live Demo:** [cubesolverv2.onrender.com](https://cubesolverv2.onrender.com)
 
-A computer vision pipeline and full-stack web application designed to solve standard Rubik's Cubes. The solver actively detects cube faces from webcam feeds or image uploads, classifies the facelet colors, and generates an optimal solution sequence.
+Scan a 3×3 cube with your camera, upload photos or enter stickers manually. Review the colors, then follow a verified solution on a draggable 3D cube or unfolded net.
+
+[Frontend guide](./FRONTEND.md) · [Project guide](./PROJECT_GUIDE.md) · [Upgrade roadmap](./UPGRADE_PATH.md)
 
 ## Technical Architecture & Vision Pipeline
 
 The application processes user-uploaded or live-captured webcam frames through a custom OpenCV pipeline before routing the normalized state to Kociemba's algorithm.
 
 **1. Contour-Based Facelet Detection**
-Rather than assuming a rigid 3x3 grid (which fails if the camera angle is slightly skewed), the system dynamically detects the facelets in 3D space:
+OpenCV finds sticker candidates in each captured image.
 * It applies a bilateral filter to smooth textures and lighting glares while preserving hard edges.
 * It combines Canny edge detection with Adaptive Thresholding to find geometric boundaries.
-* Contours are filtered by area, perimeter approximation (quadrilaterals), and aspect ratio (0.65 to 1.55) to isolate sticker-like shapes.
-* The system ranks bounding boxes by area consistency, picks the 9 best matches, and sorts them into a logical 3x3 top-to-bottom, left-to-right grid.
+* Filters check area, polygon shape (four to six vertices), aspect ratio and fill.
+* The pipeline removes duplicates, trims extra candidates by size and estimates a grid if fewer than nine remain. Check the annotated image before confirming.
 
 **2. Color Extraction & Classification**
 Once the 9 facelets are isolated, the system extracts the color data to rebuild the digital state:
 * The region of interest (ROI) for each facelet is converted from BGR to the HSV (Hue, Saturation, Value) color space to better handle variations in room lighting and shadows.
-* A central pixel patch is sampled from each facelet.
+* The classifier votes over a square ring within each patch, with a fallback for empty masks.
 * The pixels are passed through tuned heuristic thresholds to classify them into one of the 6 standard Rubik's Cube colors (White, Yellow, Green, Blue, Red, Orange).
 
 **3. Kociemba Resolution & Frontend State Management**
-Once all 54 facelets are detected (or manually corrected via the interactive 2D UI net), the string is validated (ensuring exactly 9 of each color and 6 unique centers). The backend utilizes the Kociemba two-phase algorithm to calculate an optimal solution (typically under 22 moves), which the Vanilla JS frontend translates into a step-by-step interactive stepper.
+The editor checks color totals and the encoder checks center uniqueness. For a scrambled cube, the browser sends 54 face letters to FastAPI. Kociemba returns a move sequence without a shortest-path guarantee. The player simulates every move and checks the final state before showing the instructions.
 
 ## Tech Stack
 
 * **Backend:** Python 3, FastAPI, Uvicorn (ASGI web server)
 * **Computer Vision:** OpenCV (`opencv-python-headless` for server deployment), NumPy
 * **Solver Logic:** `kociemba` (Two-Phase algorithm)
-* **Frontend:** Vanilla JavaScript, HTML5, CSS3 (No external frameworks to ensure minimal latency)
+* **Frontend** — [HTML](./index.html), [CSS 3D transforms](./static/styles.css) and [vanilla JavaScript with Web Animations](./static/app.js)
 * **Hosting:** Render (Web Service deployment)
 
 ## Local Development Setup
 
-To run this project locally on your machine:
+From the repository root in an activated Python virtual environment, run the following.
 
-1. **Clone the repository and navigate into it.**
-2. **Install the dependencies:**
-   ```bash
-   pip install fastapi uvicorn opencv-python numpy python-multipart kociemba
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --reload
+```
+
+Open [the local app](http://127.0.0.1:8000/) and choose **Try a scramble → Solve cube** to test without a camera.
